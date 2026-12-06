@@ -83,6 +83,25 @@ Typical `package.json` scripts:
 
 `outDir` should hold only generated files: `build` deletes any other `.ts` file in it.
 
+## Without running a command: Metro
+
+Wrap your Metro config, and Metro builds the themes for you:
+
+```js
+// metro.config.js
+const { getDefaultConfig } = require('expo/metro-config'); // or @react-native/metro-config
+const { withDtcgReactNative } = require('dtcg-react-native/metro');
+
+module.exports = withDtcgReactNative(getDefaultConfig(__dirname));
+```
+
+- **When Metro loads its config** (dev server, `expo export`, EAS Build, release builds), the themes are built before anything is bundled, so a bundle always matches the tokens. If the tokens are broken, Metro doesn't start and shows the build error.
+- **While the dev server runs**, it watches `tokensDir` and rebuilds on every change. Metro sees the generated files change and hot-reloads them. A broken edit is logged and the last good output stays, so the app keeps running while you fix it.
+- **The output is the same** typed files the CLI writes. Commit them as usual: TypeScript and your editor read them without Metro, and `check` in CI still catches stale output.
+- The watcher never keeps a one-off bundle process alive.
+
+Options, as the second argument: `config` (config file, relative to Metro's `projectRoot`), `watch` (default `true`), `log` (default `console.log`).
+
 ## A theme folder
 
 ```

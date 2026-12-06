@@ -72,8 +72,12 @@ export async function buildThemes(options: BuildOptions): Promise<string[]> {
 
     const definition = { id: manifest.id, name: manifest.name, defaultMode: manifest.defaultMode, modes };
     const file = path.join(outDir, `${manifest.id}.ts`);
-    await mkdir(outDir, { recursive: true });
-    await writeFile(file, renderModule(definition, folder, typeImport));
+    const source = renderModule(definition, folder, typeImport);
+    // Don't touch an unchanged file: watchers (Metro, editors) would see a change that isn't one.
+    if ((await readOrNull(file)) !== source) {
+      await mkdir(outDir, { recursive: true });
+      await writeFile(file, source);
+    }
     written.push(file);
   }
 

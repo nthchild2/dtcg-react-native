@@ -9,7 +9,8 @@
     "expo",
     "style-dictionary",
     "theming",
-    "typescript"
+    "typescript",
+    "metro"
   ],
   "license": "MIT",
   "repository": {
@@ -26,10 +27,16 @@
     ".": {
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
+    },
+    "./metro": {
+      "types": "./dist/metro.d.ts",
+      "import": "./dist/metro.js",
+      "require": "./metro.cjs"
     }
   },
   "files": [
     "dist",
+    "metro.cjs",
     "README.md",
     "LICENSE"
   ],
