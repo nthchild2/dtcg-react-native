@@ -1,0 +1,52 @@
+{
+  "name": "dtcg-react-native",
+  "version": "0.1.0",
+  "description": "Build typed React Native themes from W3C design tokens (DTCG 2025.10), at build time, with Style Dictionary.",
+  "keywords": [
+    "design-tokens",
+    "dtcg",
+    "react-native",
+    "expo",
+    "style-dictionary",
+    "theming",
+    "typescript"
+  ],
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/nthchild2/dtcg-react-native.git"
+  },
+  "homepage": "https://github.com/nthchild2/dtcg-react-native#readme",
+  "bugs": "https://github.com/nthchild2/dtcg-react-native/issues",
+  "type": "module",
+  "bin": {
+    "dtcg-react-native": "dist/cli.js"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "test": "node --test \"test/*.test.ts\"",
+    "typecheck": "tsc --noEmit",
+    "prepublishOnly": "npm run typecheck && npm test && npm run build"
+  },
+  "dependencies": {
+    "style-dictionary": "^5.8.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.7",
+    "typescript": "~6.0"
+  }
+}
