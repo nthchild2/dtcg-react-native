@@ -19,8 +19,11 @@ It started as `scripts/tokens/` in PostsApp. It's extracted so PostsApp, and lat
   - `groups`: the top-level groups to emit. Everything else is a private primitive. Default: every group.
   - `typeImport`: `{ from, name }`. Output ends in `satisfies <name>` imported from `from`. Without it, the output ends in `as const`.
 - **Usable from the command line and from code:** `dtcg-react-native build | check [--config <file>]` and `buildThemes()`.
+- **No command in day-to-day work (added 2026-12-05, the user's choice):** a Metro config wrapper, `withDtcgReactNative(config)` from `dtcg-react-native/metro`. When Metro loads its config (dev server and release bundles), it builds the themes before bundling. On the dev server it then watches the tokens folder and rebuilds on change; Metro hot-reloads the generated files. The output stays the same typed, committed `.ts` files, so `tsc` and editor types are unchanged. CI keeps running `check`.
 
 ## Non-goals
+
+- A Metro transformer that imports DTCG files directly. Rejected: Metro can't invalidate a theme when one of its token files changes, and TypeScript, Jest and reviewers would no longer see typed output.
 
 - Runtime theming (providers, hooks, style helpers). Those stay in the app.
 - Importing non-DTCG formats (e.g. Brutal-Glass's list format). That's a per-design-system import step.

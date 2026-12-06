@@ -124,6 +124,38 @@
 
 ---
 
+### Task 3b: Metro wrapper
+
+**Files:**
+- Create: `src/config.ts` (config loading, shared with the CLI), `src/metro.ts`, `metro.cjs` (package root, hand-written, not compiled), `test/metro.test.ts`.
+- Modify: `src/cli.ts` (use `src/config.ts`), `src/build.ts` (skip writing a file whose content is unchanged), `package.json` (`exports["./metro"]`, `files` gains `metro.cjs`), README (Metro section).
+
+**Interfaces:**
+- `src/config.ts`: `loadConfig(file: string): Promise<Omit<BuildOptions,'only'|'prune'>>`, paths resolved against the config file's folder; errors name the file.
+- `src/metro.ts`:
+  ```ts
+  export type DtcgMetroOptions = { config?: string; watch?: boolean; log?: (line: string) => void };
+  export function withDtcgReactNative<T extends { projectRoot?: string }>(metroConfig: T, options?: DtcgMetroOptions): Promise<T>;
+  ```
+  - Config file: `options.config` (relative to `metroConfig.projectRoot ?? process.cwd()`) or `<projectRoot>/dtcg-react-native.config.json`.
+  - Builds once with `prune: true` and awaits it; a failure rejects (Metro won't start with broken tokens).
+  - `watch` (default `true`): `fs.watch(tokensDir, { recursive: true })`, debounced 100 ms, rebuild; a failing rebuild logs the error and keeps the last output. The watcher is `unref()`'d so one-off bundles exit. Events for paths inside `outDir` are ignored.
+  - Returns the Metro config unchanged.
+- `exports["./metro"]`: `{ types: "./dist/metro.d.ts", import: "./dist/metro.js", require: "./metro.cjs" }`. `metro.cjs` is a hand-written CommonJS shim: `exports.withDtcgReactNative = (c, o) => import('./dist/metro.js').then((m) => m.withDtcgReactNative(c, o))`, so `metro.config.js` (CommonJS) can `require` it on any Node 22.
+
+- [ ] **Step 1: Tests first (`test/metro.test.ts`).**
+  - Returns the same config object, and the theme file exists once the promise resolves.
+  - Rejects with the theme's error when tokens are broken.
+  - With `watch: true`, editing a token file rewrites the output within 2 s (poll); a broken edit calls `log` and leaves the previous output.
+  - `buildThemes` doesn't rewrite an unchanged file (mtime unchanged on a second build).
+  - The CommonJS shim: `require('../metro.cjs')` from a `.cjs` test helper resolves to a function returning a Promise.
+  Run: FAIL.
+- [ ] **Step 2: Implement.** Run `npm test`: PASS. `npm run typecheck && npm run build`.
+- [ ] **Step 3:** `test/pack.sh` also `require`s `dtcg-react-native/metro` from a `.cjs` file in the temp project and awaits a build with `watch: false`.
+- [ ] **Step 4:** Commit: `Add the Metro wrapper`.
+
+---
+
 ### Task 4: Push and prepare the release
 
 - [ ] **Step 1:** `gh repo create nthchild2/dtcg-react-native --public --source . --push --description "Build typed React Native themes from W3C design tokens (DTCG)"`. Then `git tag v0.1.0 && git push --tags`.
@@ -141,8 +173,9 @@
   - scripts: `tokens:build: dtcg-react-native build`, `tokens:check: dtcg-react-native check`, `tokens:fixture: dtcg-react-native build --config src/theme/__fixtures__/dtcg-react-native.config.json`
   - remove `test:scripts`
   - `typecheck` back to `tsc --noEmit`
-- Modify: `docs/THEMING.md` §5 and the code layout, `README.md` Design links. Point them at the package and its README.
+- Create: `metro.config.js`: `const { getDefaultConfig } = require('expo/metro-config'); const { withDtcgReactNative } = require('dtcg-react-native/metro'); module.exports = withDtcgReactNative(getDefaultConfig(__dirname));`
+- Modify: `docs/THEMING.md` §5 and the code layout, `README.md` Design links. Point them at the package and its README, and say Metro builds themes on start and on token edits.
 
 - [ ] **Step 1:** Apply the changes. Run `npm run tokens:fixture`. Expected: `src/theme/__fixtures__/test-theme.ts` changes only in its header line.
-- [ ] **Step 2:** `npx jest && npm run typecheck && npm run lint && npm run tokens:check`. All pass.
+- [ ] **Step 2:** `npx jest && npm run typecheck && npm run lint && npm run tokens:check`. All pass. Then `npx expo export --platform ios --output-dir <scratch>`: Expected: exits 0 (proves Expo loads the async config and exits with the watcher present).
 - [ ] **Step 3:** Commit `Use the dtcg-react-native package for the token build`, push, and update PR #3's description.
