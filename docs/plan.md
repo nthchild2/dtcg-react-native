@@ -1,0 +1,148 @@
+# Extract dtcg-react-native Implementation Plan
+
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+
+**Goal:** Move PostsApp's token build into a standalone, published npm package, `dtcg-react-native`, and switch PostsApp to use it.
+
+**Architecture:** The existing code is ported almost as-is. `convert.ts` holds the pure converters. `build.ts` holds the manifest, Style Dictionary, module writing, `check` and `prune`, made generic through `groups` and `typeImport`. `cli.ts` reads a JSON config and runs `build` or `check`. The package is compiled with `tsc` to `dist/`. Tests run with `node --test` straight on the TypeScript sources.
+
+**Tech Stack:** TypeScript 6, Node 22+, Style Dictionary 5.8, node:test.
+
+**Spec:** `docs/design.md` (this repo). Source being extracted: `PostsApp/scripts/tokens/` on branch `feature/theme-infrastructure` (PR nthchild2/PostsApp#3).
+
+## Global Constraints
+
+- Behaviour matches the PostsApp scripts: same manifest format, conversions and error texts, and `prune` on CLI builds.
+- Output is ESM with `.d.ts` in `dist/`. `package.json` `files` contains only `dist`, `README.md` and `LICENSE`.
+- `engines.node` is `>=22`. `style-dictionary` is a dependency, not a peer dependency.
+- No publishing without the user's `npm login` and explicit go-ahead. Pushing the new public repo is approved ("its own repo").
+
+## Review Focus
+
+1. **The installed package works from `node_modules`:** run the bin from a packed tarball installed into a temp project. Pinned in Task 3.
+2. **Config paths resolve relative to the config file, not the working directory:** pinned in Task 3.
+3. **No `typeImport`:** the output must still be valid TypeScript (`as const`). Pinned in Task 2.
+4. **`groups` omitted:** every top-level group is emitted, primitives included. Pinned in Task 2.
+5. **`check` against an `outDir` that doesn't exist, with no themes:** passes. Pinned in Task 3.
+
+---
+
+### Task 1: Scaffold and port the converters
+
+**Files:**
+- Create: `package.json`, `tsconfig.json`, `tsconfig.build.json`, `.gitignore`, `LICENSE` (MIT, holder `nthchild2`)
+- Create: `src/convert.ts`, `test/convert.test.ts`. Copied from PostsApp's `convert.mts` and `__tests__/convert.test.mts`, with imports changed to `../src/convert.ts`.
+
+**Interfaces:**
+- Produces: `src/convert.ts` exports unchanged (`toNumber`, `toMs`, `toColor`, `toTextStyle`, `toShadow`, `toMotion`, `convertToken`, and their types).
+
+- [ ] **Step 1: Write `package.json`.** It needs:
+  - `name: "dtcg-react-native"`, `version: "0.1.0"`, `type: "module"`
+  - `bin: { "dtcg-react-native": "dist/cli.js" }`
+  - `exports: { ".": { types: "./dist/index.d.ts", default: "./dist/index.js" } }`
+  - `files`, `engines` as in Global Constraints
+  - scripts: `build: "tsc -p tsconfig.build.json"`, `test: "node --test \"test/*.test.ts\""`, `typecheck: "tsc --noEmit"`, `prepublishOnly: "npm run typecheck && npm test && npm run build"`
+  - a description, keywords (design-tokens, dtcg, react-native, style-dictionary, expo), repository, license
+  - Install `style-dictionary@^5.8` and dev deps `typescript@~6.0`, `@types/node@^22`.
+- [ ] **Step 2: Write the tsconfigs.**
+  - `tsconfig.json`: `module`/`moduleResolution` `nodenext`, `strict`, `allowImportingTsExtensions`, `rewriteRelativeImportExtensions`, `noEmit`, `types: ["node"]`, include `src` and `test`.
+  - `tsconfig.build.json`: extends it, include `src` only, emits to `dist` with declarations (`noEmit: false`, `declaration: true`, `outDir: "dist"`, `rootDir: "src"`).
+- [ ] **Step 3: Copy the converter test**, run `npm test`. Expected: FAIL, because `../src/convert.ts` is missing.
+- [ ] **Step 4: Copy `convert.ts`**, run `npm test`. Expected: 13 pass.
+- [ ] **Step 5:** `npm run typecheck && npm run build`. Expected: `dist/convert.js` and `dist/convert.d.ts` exist. Commit: `Scaffold the package and port the converters`.
+
+---
+
+### Task 2: Generic build
+
+**Files:**
+- Create: `src/build.ts`, `src/index.ts`, `test/build.test.ts`, `test/fixtures/**`. The fixtures are copied from PostsApp's `scripts/tokens/__fixtures__/`.
+
+**Interfaces:**
+- Consumes: `convertToken` (Task 1).
+- Produces:
+  ```ts
+  export type BuildOptions = {
+    tokensDir: string; outDir: string;
+    groups?: string[];                          // top-level groups to emit; default: all
+    typeImport?: { from: string; name: string };// → `satisfies <name>`; absent → `as const`
+    only?: string[]; prune?: boolean;
+  };
+  export function buildThemes(opts: BuildOptions): Promise<string[]>;
+  export function checkThemes(opts: Omit<BuildOptions, 'only' | 'prune'>): Promise<string[]>; // differing outDir paths
+  // index.ts re-exports buildThemes, checkThemes, BuildOptions and everything from convert.ts
+  ```
+  The generated header becomes `// Generated by dtcg-react-native. Do not edit.`.
+
+- [ ] **Step 1: Port `build.test.mts` to `test/build.test.ts`.**
+  - Every `buildThemes` call passes `groups: ['color','type','font','space','radius','elevation','motion']` and `typeImport: { from: '../types', name: 'ThemeDefinition' }`, so the PostsApp behaviour stays pinned.
+  - The header assertion becomes `/^\/\/ Generated by dtcg-react-native\. Do not edit\./`.
+  - Add tests:
+    - Without `groups`, `theme.modes.light.palette.white === '#ffffff'`.
+    - Without `typeImport`, the file has no `import type` line, ends with `} as const;`, and still imports and evaluates.
+    - `checkThemes` returns `[]` right after a build into the same `outDir`, and returns `[path]` after that file is edited.
+
+  Run `npm test`. Expected: FAIL (module missing).
+- [ ] **Step 2: Port `build.mts` to `src/build.ts`.**
+  - Replace `CONTRACT_GROUPS` with `opts.groups`; no filtering when it's undefined.
+  - Replace `typesImport` with `typeImport`.
+  - Export `checkThemes`. Same algorithm: build into a temp dir and compare `.ts` files.
+  - Move the CLI `main()` out (Task 3).
+
+  Run `npm test`. Expected: all pass.
+- [ ] **Step 3:** `npm run typecheck && npm run build`. Commit: `Port the build and make the theme contract configurable`.
+
+---
+
+### Task 3: CLI, config and package verification
+
+**Files:**
+- Create: `src/cli.ts` (starts with `#!/usr/bin/env node`), `test/cli.test.ts`, `README.md`, `.github/workflows/ci.yml`
+
+**Interfaces:**
+- Config file (default `./dtcg-react-native.config.json`, or `--config <path>`): `{ "tokensDir": string, "outDir": string, "groups"?: string[], "typeImport"?: { "from": string, "name": string } }`. `tokensDir` and `outDir` resolve relative to the config file's folder.
+- `dtcg-react-native build`: `buildThemes({ …config, prune: true })`. Prints `wrote <path>` per file, or `No themes in <tokensDir>.`. Exit 0.
+- `dtcg-react-native check`: prints `Generated themes are up to date.` (exit 0), or the stale paths with `Run dtcg-react-native build.` (exit 1).
+- Any error: prints the message, exit 1. An unknown command or missing config prints usage, exit 1.
+
+- [ ] **Step 1: Write `test/cli.test.ts`.** It spawns `node src/cli.ts` with `execFile`, in a temp dir holding a config and a copy of the `test-theme` fixture:
+  - `build` from a *different* cwd with `--config <abs path>` writes `<configDir>/out/test-theme.ts`.
+  - `check` exits 0 after `build`, and exits 1 naming the file after the file is edited.
+  - `check` with no themes and a missing `outDir` exits 0.
+  - A missing config exits 1 with `/config/`.
+  - An unknown command exits 1 with `/Usage/`.
+
+  Run: FAIL.
+- [ ] **Step 2: Implement `src/cli.ts`.** Run `npm test`: PASS. `npm run build`, then `chmod +x dist/cli.js` as part of the `build` script: `tsc -p tsconfig.build.json && chmod +x dist/cli.js`.
+- [ ] **Step 3: Check the packed package.**
+  - `npm pack`. The tarball lists only `dist/**`, `README.md`, `LICENSE` and `package.json`.
+  - In a temp project: `npm init -y && npm i <tarball>`. Add the fixture and a config, then run `npx dtcg-react-native build`. Expected: the theme file is written.
+  - Do this in a test script `test/pack.sh`, run by CI. It isn't part of `npm test`.
+- [ ] **Step 4: Write `README.md`.** Adapted from PostsApp's `scripts/tokens/README.md`: why, flow, install, config, commands, theme folder format, conversions, errors, adding a theme. Add a "Programmatic use" section.
+- [ ] **Step 5: Add `ci.yml`.** Node 22, then `npm ci`, `npm run typecheck`, `npm test`, `npm run build`, `sh test/pack.sh`.
+- [ ] **Step 6:** Commit: `Add the CLI, README and CI`.
+
+---
+
+### Task 4: Push and prepare the release
+
+- [ ] **Step 1:** `gh repo create nthchild2/dtcg-react-native --public --source . --push --description "Build typed React Native themes from W3C design tokens (DTCG)"`. Then `git tag v0.1.0 && git push --tags`.
+- [ ] **Step 2: Stop.** Ask the user to run `npm login`, then to say go. On their go: `npm publish` (which runs `prepublishOnly`), then `npm view dtcg-react-native version`. Expected: `0.1.0`.
+
+---
+
+### Task 5: Switch PostsApp to the package (after publishing)
+
+**Files (PostsApp, branch `feature/theme-infrastructure`):**
+- Delete: `scripts/tokens/`
+- Create: `dtcg-react-native.config.json` (`tokensDir: "tokens"`, `outDir: "src/theme/generated"`, the seven contract groups, `typeImport: { from: "../types", name: "ThemeDefinition" }`), `src/theme/__fixtures__/tokens/test-theme/**` (moved from the old fixtures), and `src/theme/__fixtures__/dtcg-react-native.config.json` (`tokensDir: "tokens"`, `outDir: "."`, same groups and type import)
+- Modify: `package.json`:
+  - add the dev dependency `dtcg-react-native@^0.1.0`, and remove the direct `style-dictionary`
+  - scripts: `tokens:build: dtcg-react-native build`, `tokens:check: dtcg-react-native check`, `tokens:fixture: dtcg-react-native build --config src/theme/__fixtures__/dtcg-react-native.config.json`
+  - remove `test:scripts`
+  - `typecheck` back to `tsc --noEmit`
+- Modify: `docs/THEMING.md` §5 and the code layout, `README.md` Design links. Point them at the package and its README.
+
+- [ ] **Step 1:** Apply the changes. Run `npm run tokens:fixture`. Expected: `src/theme/__fixtures__/test-theme.ts` changes only in its header line.
+- [ ] **Step 2:** `npx jest && npm run typecheck && npm run lint && npm run tokens:check`. All pass.
+- [ ] **Step 3:** Commit `Use the dtcg-react-native package for the token build`, push, and update PR #3's description.
