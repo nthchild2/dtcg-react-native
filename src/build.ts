@@ -46,7 +46,10 @@ export type BuildOptions = {
   typeImport?: { from: string; name: string };
   /** Build only these theme folders. Default: every folder with a theme.json. */
   only?: string[];
-  /** Delete `.ts` files in `outDir` that this build didn't write (themes removed or renamed). */
+  /**
+   * Delete generated `.ts` files in `outDir` that this build didn't write (themes removed or renamed).
+   * Files without the generated header are never deleted, and nothing is deleted when `tokensDir` doesn't exist.
+   */
   prune?: boolean;
 };
 
@@ -81,10 +84,12 @@ export async function buildThemes(options: BuildOptions): Promise<string[]> {
     written.push(file);
   }
 
-  if (prune) {
+  // Never prune when tokensDir is missing: a typo'd path or an unchecked-out submodule must
+  // not wipe the committed output. And only ever delete files this build generated.
+  if (prune && (await exists(tokensDir))) {
     for (const name of await tsFiles(outDir)) {
       const file = path.join(outDir, name);
-      if (!written.includes(file)) await rm(file);
+      if (!written.includes(file) && (await readOrNull(file))?.startsWith(HEADER)) await rm(file);
     }
   }
   return written;

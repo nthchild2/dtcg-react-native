@@ -5,6 +5,7 @@ import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { execFile } from 'node:child_process';
 import { buildThemes } from '../src/build.ts';
 import { withDtcgReactNative } from '../src/metro.ts';
 
@@ -96,4 +97,45 @@ test('metro.cjs exposes withDtcgReactNative to CommonJS', () => {
   const require = createRequire(import.meta.url);
   const shim = require('../metro.cjs');
   assert.equal(typeof shim.withDtcgReactNative, 'function');
+});
+
+test('watching still rebuilds when the tokens folder is inside outDir', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'dtcg-metro-'));
+  await mkdir(path.join(dir, 'src/theme/tokens'), { recursive: true });
+  await cp(path.join(here, 'fixtures/test-theme'), path.join(dir, 'src/theme/tokens/test-theme'), { recursive: true });
+  await writeFile(path.join(dir, 'dtcg-react-native.config.json'), JSON.stringify({ tokensDir: 'src/theme/tokens', outDir: 'src/theme' }));
+  const stop = new AbortController();
+  await withDtcgReactNative({ projectRoot: dir }, { log: () => {}, signal: stop.signal });
+  try {
+    const lightFile = path.join(dir, 'src/theme/tokens/test-theme/light.tokens.json');
+    const light = JSON.parse(await readFile(lightFile, 'utf8'));
+    light.color.bg.$value = '#fafafa';
+    await writeFile(lightFile, JSON.stringify(light));
+    const out = () => readFile(path.join(dir, 'src/theme/test-theme.ts'), 'utf8');
+    assert.ok(await until(async () => (await out()).includes('"bg": "#fafafa"')), 'rebuilt after the edit');
+  } finally {
+    stop.abort();
+  }
+});
+
+test('accepts a Promise of a Metro config, so it composes with async wrappers', async () => {
+  const dir = await project();
+  const metroConfig = { projectRoot: dir };
+  const result = await withDtcgReactNative(Promise.resolve(metroConfig), { watch: false, log: () => {} });
+  assert.equal(result, metroConfig);
+});
+
+test('the watcher never keeps a one-off bundle process alive', async () => {
+  const dir = await project();
+  const script = `import { withDtcgReactNative } from ${JSON.stringify(path.join(here, '../src/metro.ts'))};
+await withDtcgReactNative({ projectRoot: ${JSON.stringify(dir)} }, { log: () => {} });`;
+  const started = Date.now();
+  const code = await new Promise<number | null>((resolve) => {
+    const child = execFile(process.execPath, ['--input-type=module', '-e', script], { timeout: 8000 }, (err) =>
+      resolve(err ? ((err as { code?: number }).code ?? -1) : 0),
+    );
+    child.on('error', () => resolve(-1));
+  });
+  assert.equal(code, 0);
+  assert.ok(Date.now() - started < 8000, 'exited on its own');
 });

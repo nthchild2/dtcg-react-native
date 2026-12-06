@@ -31,13 +31,15 @@ export type DtcgMetroOptions = {
 const PREFIX = 'dtcg-react-native:';
 
 /**
- * Builds the themes, starts the watcher, and resolves to `metroConfig` unchanged.
+ * Builds the themes, starts the watcher, and resolves to the Metro config unchanged.
  * Rejects if the first build fails, so Metro doesn't start on broken tokens.
+ * It returns a Promise, so it must be the outermost wrapper; it accepts a Promise too.
  */
 export async function withDtcgReactNative<T extends { projectRoot?: string }>(
-  metroConfig: T,
+  metroConfigOrPromise: T | Promise<T>,
   options: DtcgMetroOptions = {},
 ): Promise<T> {
+  const metroConfig = await metroConfigOrPromise;
   const { watch: watching = true, log = (line: string) => console.log(line), signal } = options;
   const root = metroConfig.projectRoot ?? process.cwd();
   const config = await loadConfig(path.resolve(root, options.config ?? DEFAULT_CONFIG_FILE));
@@ -50,20 +52,21 @@ export async function withDtcgReactNative<T extends { projectRoot?: string }>(
 function watchTokens(config: Config, log: (line: string) => void, signal?: AbortSignal) {
   let watcher;
   try {
-    watcher = watch(config.tokensDir, { recursive: true, signal });
+    // persistent: false, because on Linux Node's recursive watcher ignores unref().
+    watcher = watch(config.tokensDir, { recursive: true, persistent: false, signal });
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code === 'ENOENT') return; // no tokens folder, nothing to watch
     throw err;
   }
   watcher.unref();
 
-  const outDir = config.outDir + path.sep;
   let timer: NodeJS.Timeout | undefined;
   let running: Promise<void> = Promise.resolve();
 
   watcher.on('change', (_event, filename) => {
-    // An outDir inside tokensDir would otherwise rebuild on its own output.
-    if (filename && path.resolve(config.tokensDir, filename.toString()).startsWith(outDir)) return;
+    // Skip the build's own output (outDir may sit inside tokensDir), and only that.
+    const changed = filename && path.resolve(config.tokensDir, filename.toString());
+    if (changed && path.dirname(changed) === config.outDir && changed.endsWith('.ts')) return;
     clearTimeout(timer);
     timer = setTimeout(() => {
       running = running.then(() =>
