@@ -141,7 +141,7 @@ tokens/my-theme/
 | `duration` (`ms` or `s`) | Milliseconds |
 | `fontFamily` | The first family in the list. Use the name of a loaded font file (e.g. `Inter_600SemiBold`): on Android `fontWeight` doesn't pick a custom font's weight. |
 | `typography` | `{ fontFamily, fontSize, lineHeight, letterSpacing }`. Line height is a DTCG multiplier, converted to points. `fontWeight` is dropped (see `fontFamily`). |
-| `shadow` | `{ boxShadow: '3px 3px 0px 0px #000000' }`, ready to spread into a style (React Native 0.76+) |
+| `shadow` | `{ boxShadow: '3px 3px 0px 0px #000000' }`, ready to spread into a style (React Native 0.76+). A layered shadow (an array of shadows) becomes one comma-separated `boxShadow`, first layer on top. |
 | `transition` | `{ duration, easing }` (easing is a cubic-bezier array) |
 
 Anything React Native can't express exactly fails the build instead of being guessed: `rem` or `em` units, colour strings that aren't hex, non-sRGB colour objects, and unknown token types.

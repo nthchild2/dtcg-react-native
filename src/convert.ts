@@ -68,9 +68,15 @@ export function toTextStyle(typography: Typography) {
   };
 }
 
-export function toShadow(shadow: Shadow): string {
-  const { offsetX, offsetY, blur, spread, color } = shadow;
-  return `${toNumber(offsetX)}px ${toNumber(offsetY)}px ${toNumber(blur)}px ${toNumber(spread)}px ${toColor(color)}`;
+/** One shadow, or a layered one: DTCG allows an array, drawn first layer on top, as in CSS. */
+export function toShadow(shadow: Shadow | Shadow[]): string {
+  const layers = Array.isArray(shadow) ? shadow : [shadow];
+  if (layers.length === 0) throw new Error('A layered shadow needs at least one layer');
+  return layers
+    .map(({ offsetX, offsetY, blur, spread, color }) =>
+      `${toNumber(offsetX)}px ${toNumber(offsetY)}px ${toNumber(blur)}px ${toNumber(spread)}px ${toColor(color)}`,
+    )
+    .join(', ');
 }
 
 export function toMotion(transition: Transition) {
@@ -96,7 +102,7 @@ export function convertToken(token: { $type?: string; $value: unknown }): unknow
       return toTextStyle(token.$value as Typography);
     case 'shadow':
       // A style fragment, so components can spread it: { ...theme.elevation.card }.
-      return { boxShadow: toShadow(token.$value as Shadow) };
+      return { boxShadow: toShadow(token.$value as Shadow | Shadow[]) };
     case 'transition':
       return toMotion(token.$value as Transition);
     default:

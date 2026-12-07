@@ -66,6 +66,20 @@ test('toShadow writes a boxShadow string', () => {
   );
 });
 
+test('toShadow joins a layered shadow, first layer first', () => {
+  assert.equal(
+    toShadow([
+      { color: '#c6ff2e', offsetX: px(0), offsetY: px(0), blur: px(0), spread: px(2) },
+      { color: '#c6ff2e73', offsetX: px(0), offsetY: px(0), blur: px(16), spread: px(0) },
+    ]),
+    '0px 0px 0px 2px #c6ff2e, 0px 0px 16px 0px #c6ff2e73',
+  );
+});
+
+test('toShadow rejects an empty layer list', () => {
+  assert.throws(() => toShadow([]), /at least one/);
+});
+
 test('toMotion keeps duration and easing', () => {
   assert.deepEqual(
     toMotion({
@@ -89,6 +103,19 @@ test('convertToken turns a shadow into a style fragment with boxShadow', () => {
   assert.deepEqual(
     convertToken({ $type: 'shadow', $value: { color: '#000000', offsetX: px(3), offsetY: px(3), blur: px(0), spread: px(0) } }),
     { boxShadow: '3px 3px 0px 0px #000000' },
+  );
+});
+
+test('convertToken turns a layered shadow into one boxShadow', () => {
+  assert.deepEqual(
+    convertToken({
+      $type: 'shadow',
+      $value: [
+        { color: '#000000', offsetX: px(3), offsetY: px(3), blur: px(0), spread: px(0) },
+        { color: '#00000080', offsetX: px(0), offsetY: px(0), blur: px(8), spread: px(0) },
+      ],
+    }),
+    { boxShadow: '3px 3px 0px 0px #000000, 0px 0px 8px 0px #00000080' },
   );
 });
 
