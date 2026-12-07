@@ -1,6 +1,6 @@
 {
   "name": "dtcg-react-native",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Build typed React Native themes from W3C design tokens (DTCG 2025.10), at build time, with Style Dictionary.",
   "keywords": [
     "design-tokens",
