@@ -1,0 +1,121 @@
+{
+  "name": "dtcg-react-native",
+  "updated": "2026-12-19",
+  "note": "A build-time tool that turns W3C design tokens (DTCG format) into typed TypeScript theme files for a React Native app.",
+  "views": [
+    {
+      "id": "pieces",
+      "title": "Pieces",
+      "nodes": [
+        { "id": "config", "label": "Config file", "sub": "dtcg-react-native.config", "kind": "data", "col": 0, "row": 0,
+          "detail": "A JSON file in the user's project with tokensDir, outDir and optional groups and typeImport. Paths are resolved against the config file's folder, so the result does not depend on where the command runs.",
+          "source": "src/config.ts; README.md (Config)" },
+        { "id": "tokens", "label": "Token folders", "sub": "<theme>/theme.json", "kind": "data", "col": 0, "row": 1,
+          "detail": "One folder per theme in the user's project. theme.json names the theme and lists the *.tokens.json files that make up the light and dark modes. The repo's test fixtures show the layout.",
+          "source": "test/fixtures/test-theme/theme.json; src/build.ts" },
+        { "id": "cli", "label": "CLI", "sub": "build, check", "kind": "app", "col": 1, "row": 0,
+          "detail": "The dtcg-react-native command. build writes the themes and deletes stale generated ones. check exits 1 if the output folder differs from a fresh build, for CI.",
+          "source": "src/cli.ts" },
+        { "id": "metro", "label": "Metro wrapper", "sub": "withDtcgReactNative", "kind": "app", "col": 1, "row": 2,
+          "detail": "A wrapper for metro.config.js. It builds the themes before Metro bundles anything, fails if the tokens are broken, then watches the tokens folder and rebuilds on change. metro.cjs lets CommonJS configs load the ESM package.",
+          "source": "src/metro.ts; metro.cjs" },
+        { "id": "build", "label": "Build core", "sub": "src/build.ts", "kind": "service", "col": 2, "row": 1,
+          "detail": "Reads each theme's manifest, builds each mode, renders one TypeScript module per theme and writes it only if the text changed. Exposed as buildThemes and checkThemes.",
+          "source": "src/build.ts; src/index.ts" },
+        { "id": "sd", "label": "Style Dictionary", "sub": "v5", "kind": "external", "col": 3, "row": 0,
+          "detail": "The only runtime dependency. It merges a mode's token files and resolves {references}.",
+          "source": "package.json (dependencies); src/build.ts" },
+        { "id": "convert", "label": "Converters", "sub": "src/convert.ts", "kind": "service", "col": 3, "row": 1,
+          "detail": "Pure functions that turn resolved DTCG values into React Native values (numbers, hex colors, typography, shadows, transitions). Anything React Native cannot express exactly, such as rem or non-sRGB colors, throws.",
+          "source": "src/convert.ts" },
+        { "id": "out", "label": "Generated themes", "sub": "<outDir>/<id>.ts", "kind": "data", "col": 3, "row": 2,
+          "detail": "One typed module per theme, starting with a 'Generated, do not edit' header and ending in satisfies YourType or as const. Meant to be committed.",
+          "source": "src/build.ts; README.md (The flow)" },
+        { "id": "app", "label": "React Native app", "sub": "imports the themes", "kind": "app", "col": 3, "row": 3,
+          "detail": "The user's app imports the generated files directly. Nothing from this package ships in the app.",
+          "source": "README.md" }
+      ],
+      "edges": [
+        { "from": "config", "to": "cli" },
+        { "from": "cli", "to": "build", "label": "calls" },
+        { "from": "metro", "to": "build", "label": "calls" },
+        { "from": "tokens", "to": "build", "label": "read" },
+        { "from": "build", "to": "sd", "label": "merge, resolve" },
+        { "from": "build", "to": "convert", "label": "convert" },
+        { "from": "build", "to": "out", "label": "write" },
+        { "from": "out", "to": "app" }
+      ]
+    },
+    {
+      "id": "process",
+      "title": "Process",
+      "nodes": [
+        { "id": "s1", "label": "Load config", "kind": "step", "col": 0, "row": 0,
+          "detail": "Reads and validates the config file. Errors name the file and the problem.",
+          "source": "src/config.ts" },
+        { "id": "s2", "label": "Find themes", "sub": "folders with theme.json", "kind": "step", "col": 1, "row": 0,
+          "detail": "Lists sub-folders of tokensDir that contain theme.json. A missing tokensDir gives no themes.",
+          "source": "src/build.ts (themeFolders)" },
+        { "id": "s3", "label": "Check manifest", "kind": "step", "col": 2, "row": 0,
+          "detail": "Validates the theme id (lowercase words joined by hyphens, used as the file name) and that no two folders share an id.",
+          "source": "src/build.ts (readManifest); test/fixtures/bad-id/theme.json" },
+        { "id": "s4", "label": "Resolve each mode", "sub": "Style Dictionary", "kind": "step", "col": 3, "row": 0,
+          "detail": "For light and dark, merges the mode's files and resolves references. A broken reference fails the build.",
+          "source": "src/build.ts (buildMode); test/fixtures/broken-reference/theme.json" },
+        { "id": "s5", "label": "Convert values", "kind": "step", "col": 3, "row": 1,
+          "detail": "Only the groups listed in config are emitted, in order. Other groups stay private primitives that can be referenced. Units and colors become React Native values.",
+          "source": "src/convert.ts; src/build.ts" },
+        { "id": "s6", "label": "Write modules", "kind": "step", "col": 2, "row": 1,
+          "detail": "Renders one .ts file per theme and skips writing when the text is identical, so watchers see no false change.",
+          "source": "src/build.ts" },
+        { "id": "s7", "label": "Prune stale files", "sub": "build only", "kind": "step", "col": 1, "row": 1,
+          "detail": "The CLI and Metro delete generated files no theme produced any more. Only files with the generated header are deleted, and nothing is deleted if tokensDir is missing.",
+          "source": "src/build.ts; docs/design.md" },
+        { "id": "s8", "label": "Check mode", "sub": "CI", "kind": "step", "col": 0, "row": 1,
+          "detail": "check builds into a temp folder and compares with outDir. It lists files that are stale, missing or extra.",
+          "source": "src/build.ts (checkThemes); src/cli.ts" }
+      ],
+      "edges": [
+        { "from": "s1", "to": "s2" },
+        { "from": "s2", "to": "s3" },
+        { "from": "s3", "to": "s4" },
+        { "from": "s4", "to": "s5" },
+        { "from": "s5", "to": "s6" },
+        { "from": "s6", "to": "s7" },
+        { "from": "s7", "to": "s8", "label": "or compare" }
+      ]
+    },
+    {
+      "id": "deploy",
+      "title": "Deploy",
+      "nodes": [
+        { "id": "ci", "label": "GitHub Actions", "sub": "push, PR", "kind": "service", "col": 0, "row": 0,
+          "detail": "On push to main and on pull requests: npm ci, typecheck, tests, build, then test/pack.sh. Node 22.",
+          "source": ".github/workflows/ci.yml" },
+        { "id": "pack", "label": "Pack test", "sub": "test/pack.sh", "kind": "step", "col": 1, "row": 0,
+          "detail": "Packs the package, fails if it contains anything but dist, metro.cjs, README, LICENSE and package.json, installs the tarball in a throwaway project and runs build, check and the Metro wrapper from it.",
+          "source": "test/pack.sh" },
+        { "id": "dev", "label": "Maintainer", "sub": "npm publish", "kind": "person", "col": 0, "row": 1,
+          "detail": "Publishing is a manual step. prepublishOnly runs typecheck, tests and build first. The plan says publishing waits for the owner's npm login and go-ahead.",
+          "source": "package.json (scripts); docs/plan.md" },
+        { "id": "tarball", "label": "Package files", "sub": "dist, metro.cjs", "kind": "data", "col": 1, "row": 1,
+          "detail": "The files list in package.json. The bin is dist/cli.js, with a separate ./metro export that has an ESM and a CommonJS entry. Requires Node 22 or later.",
+          "source": "package.json (files, bin, exports, engines)" },
+        { "id": "registry", "label": "npm registry", "sub": "version 0.2.0", "kind": "external", "col": 2, "row": 1,
+          "detail": "package.json is at version 0.2.0 with a public MIT license and a GitHub repository URL.",
+          "source": "package.json",
+          "unverified": "Whether any version is actually on npm cannot be confirmed from the repo." },
+        { "id": "user", "label": "User project", "sub": "devDependency", "kind": "app", "col": 3, "row": 1,
+          "detail": "Installed with npm install --save-dev, run when tokens change, and its output committed.",
+          "source": "README.md" }
+      ],
+      "edges": [
+        { "from": "ci", "to": "pack" },
+        { "from": "dev", "to": "tarball", "label": "prepublishOnly" },
+        { "from": "pack", "to": "tarball", "label": "checks" },
+        { "from": "tarball", "to": "registry", "label": "publish" },
+        { "from": "registry", "to": "user", "label": "install" }
+      ]
+    }
+  ]
+}
