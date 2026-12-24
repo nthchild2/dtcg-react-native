@@ -16,7 +16,7 @@ export type Typography = {
   lineHeight: number;
   letterSpacing?: Dimension;
 };
-export type Shadow = { color: Color; offsetX: Dimension; offsetY: Dimension; blur: Dimension; spread: Dimension };
+export type Shadow = { color: Color; offsetX: Dimension; offsetY: Dimension; blur: Dimension; spread: Dimension; inset?: boolean };
 export type Transition = { duration: Duration; delay?: Duration; timingFunction: [number, number, number, number] };
 
 export function toNumber(dimension: Dimension): number {
@@ -51,6 +51,8 @@ export function toColor(color: Color): string {
     throw new Error(`Unsupported colour space "${color.colorSpace}": only srgb is supported`);
   }
   const alpha = color.alpha ?? 1;
+  const bad = color.hex ? undefined : color.components.find((c) => !Number.isFinite(c));
+  if (bad !== undefined) throw new Error(`Unsupported colour component "${bad}": every srgb component must be a number`);
   const rgb = color.hex ? color.hex.toLowerCase() : `#${color.components.map((c) => hexByte(c * 255)).join('')}`;
   return alpha < 1 ? `${rgb}${hexByte(alpha * 255)}` : rgb;
 }
@@ -73,8 +75,8 @@ export function toShadow(shadow: Shadow | Shadow[]): string {
   const layers = Array.isArray(shadow) ? shadow : [shadow];
   if (layers.length === 0) throw new Error('A layered shadow needs at least one layer');
   return layers
-    .map(({ offsetX, offsetY, blur, spread, color }) =>
-      `${toNumber(offsetX)}px ${toNumber(offsetY)}px ${toNumber(blur)}px ${toNumber(spread)}px ${toColor(color)}`,
+    .map(({ offsetX, offsetY, blur, spread, color, inset }) =>
+      `${inset ? 'inset ' : ''}${toNumber(offsetX)}px ${toNumber(offsetY)}px ${toNumber(blur)}px ${toNumber(spread)}px ${toColor(color)}`,
     )
     .join(', ');
 }

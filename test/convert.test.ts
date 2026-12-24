@@ -122,3 +122,13 @@ test('convertToken turns a layered shadow into one boxShadow', () => {
 test('convertToken rejects unknown types by name', () => {
   assert.throws(() => convertToken({ $type: 'gradient', $value: [] }), /gradient/);
 });
+
+test('toShadow keeps an inset shadow inset', () => {
+  const layer = { color: '#000000', offsetX: px(0), offsetY: px(1), blur: px(2), spread: px(0) };
+  assert.equal(toShadow({ ...layer, inset: true }), 'inset 0px 1px 2px 0px #000000');
+  assert.equal(toShadow([{ ...layer, inset: true }, layer]), 'inset 0px 1px 2px 0px #000000, 0px 1px 2px 0px #000000');
+});
+
+test('toColor rejects a "none" component instead of writing NaN', () => {
+  assert.throws(() => toColor({ colorSpace: 'srgb', components: ['none', 0, 0] as never }), /none/);
+});
